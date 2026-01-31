@@ -1,65 +1,255 @@
-import Image from "next/image";
+'use client';
 
-export default function Home() {
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { api } from '@/lib/api';
+import type { Job, StatsResponse } from '@/types/api';
+import { NewScanForm } from '@/components/NewScanForm';
+import { JobListItem } from '@/components/JobListItem';
+import { Card, CardHeader, CardContent } from '@/components/Card';
+import { useToast } from '@/components/Toast';
+import { cn } from '@/lib/utils';
+import {
+  Layers,
+  CheckCircle2,
+  Clock,
+  Loader2,
+  XCircle,
+  RefreshCw,
+  Wifi,
+  WifiOff,
+  TrendingUp,
+} from 'lucide-react';
+import Link from 'next/link';
+
+interface StatCardProps {
+  label: string;
+  value: number;
+  icon: React.ElementType;
+  color: 'blue' | 'emerald' | 'amber' | 'red' | 'zinc';
+  subtitle?: string;
+}
+
+const colorMap = {
+  blue: 'text-blue-400 bg-blue-500/10 border-blue-500/20',
+  emerald: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
+  amber: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
+  red: 'text-red-400 bg-red-500/10 border-red-500/20',
+  zinc: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20',
+};
+
+function StatCard({ label, value, icon: Icon, color, subtitle }: StatCardProps) {
+  // Ensure value is never NaN
+  const displayValue = typeof value === 'number' && (isNaN(value) || value === undefined) ? 0 : value;
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <div className="group relative overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/50 p-4 transition-all hover:border-zinc-700 hover:bg-zinc-900">
+      <div className="flex items-start justify-between">
+        <div>
+          <p className="text-xs font-medium uppercase tracking-wider text-zinc-500">{label}</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-white">{displayValue}</p>
+          {subtitle && <p className="mt-0.5 text-xs text-zinc-600">{subtitle}</p>}
+        </div>
+        <div className={cn('rounded-lg border p-2', colorMap[color])}>
+          <Icon className="h-4 w-4" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function Dashboard() {
+  const { toast } = useToast();
+  const [stats, setStats] = useState<StatsResponse | null>(null);
+  const [recentJobs, setRecentJobs] = useState<Job[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [connected, setConnected] = useState(true);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const pollRef = useRef<NodeJS.Timeout | null>(null);
+
+  const fetchData = useCallback(async (showToast = false) => {
+    try {
+      const [statsRes, jobsRes] = await Promise.all([
+        api.stats(),
+        api.listJobs(10, 0),
+      ]);
+      setStats(statsRes);
+      setRecentJobs(jobsRes.jobs || []);
+      setConnected(true);
+      setLastUpdated(new Date());
+      if (showToast) toast('Refreshed', 'success');
+    } catch (err) {
+      setConnected(false);
+      if (showToast) toast('Failed to connect to API', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    fetchData();
+    pollRef.current = setInterval(() => fetchData(), 3000);
+    return () => {
+      if (pollRef.current) clearInterval(pollRef.current);
+    };
+  }, [fetchData]);
+
+  // Keyboard shortcut for refresh
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey) {
+        const isInput =
+          document.activeElement?.tagName === 'INPUT' ||
+          document.activeElement?.tagName === 'TEXTAREA';
+        if (!isInput) {
+          e.preventDefault();
+          fetchData(true);
+        }
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [fetchData]);
+
+  const processingJobs = recentJobs.filter(j => j.status === 'processing');
+
+  return (
+    <div className="space-y-6">
+      {/* Header with connection status */}
+      <div className="flex items-start justify-between">
+        <div>
+          <h1 className="text-xl font-semibold text-white">Dashboard</h1>
+          <p className="mt-0.5 text-sm text-zinc-500">
+            Scan websites to discover APIs, secrets, and vulnerabilities
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+        <div className="flex items-center gap-3">
+          <div
+            className={cn(
+              'flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium',
+              connected
+                ? 'bg-emerald-500/10 text-emerald-400'
+                : 'bg-red-500/10 text-red-400'
+            )}
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+            {connected ? (
+              <>
+                <Wifi className="h-3 w-3" />
+                Connected
+              </>
+            ) : (
+              <>
+                <WifiOff className="h-3 w-3" />
+                Disconnected
+              </>
+            )}
+          </div>
+          <button
+            onClick={() => fetchData(true)}
+            className="rounded-md p-1.5 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-300"
+            title="Refresh (R)"
           >
-            Documentation
-          </a>
+            <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} />
+          </button>
         </div>
-      </main>
+      </div>
+
+      {/* New Scan Form */}
+      <NewScanForm />
+
+      {/* Stats Grid */}
+      {connected && stats && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <StatCard
+            label="Total Scans"
+            value={stats.total_jobs ?? 0}
+            icon={Layers}
+            color="blue"
+          />
+          <StatCard
+            label="Completed"
+            value={stats.completed_jobs ?? 0}
+            icon={CheckCircle2}
+            color="emerald"
+            subtitle={stats.total_jobs && stats.total_jobs > 0 ? `${Math.round(((stats.completed_jobs ?? 0) / stats.total_jobs) * 100)}% success` : undefined}
+          />
+          <StatCard
+            label="In Progress"
+            value={(stats.processing_jobs ?? 0) + (stats.pending_jobs ?? 0)}
+            icon={(stats.processing_jobs ?? 0) > 0 ? Loader2 : Clock}
+            color="amber"
+          />
+          <StatCard
+            label="Failed"
+            value={stats.failed_jobs ?? 0}
+            icon={XCircle}
+            color="red"
+          />
+        </div>
+      )}
+
+      {/* Processing Jobs Alert */}
+      {processingJobs.length > 0 && (
+        <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 p-3">
+          <div className="flex items-center gap-2">
+            <Loader2 className="h-4 w-4 animate-spin text-blue-400" />
+            <span className="text-sm font-medium text-blue-400">
+              {processingJobs.length} scan{processingJobs.length > 1 ? 's' : ''} in progress
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Recent Scans */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between py-3">
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-semibold text-white">Recent Scans</h2>
+            {lastUpdated && (
+              <span className="text-xs text-zinc-600">
+                Updated {lastUpdated.toLocaleTimeString()}
+              </span>
+            )}
+          </div>
+          <Link
+            href="/jobs"
+            className="text-xs font-medium text-zinc-400 transition-colors hover:text-zinc-200"
+          >
+            View all →
+          </Link>
+        </CardHeader>
+        <CardContent className="p-2">
+          {!connected ? (
+            <div className="py-12 text-center">
+              <WifiOff className="mx-auto h-8 w-8 text-zinc-700" />
+              <p className="mt-3 text-sm text-zinc-500">Cannot connect to API server</p>
+              <p className="mt-1 text-xs text-zinc-600">
+                Make sure the server is running on localhost:8080
+              </p>
+              <button
+                onClick={() => fetchData(true)}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-zinc-800 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-700"
+              >
+                <RefreshCw className="h-3 w-3" />
+                Retry Connection
+              </button>
+            </div>
+          ) : recentJobs.length === 0 ? (
+            <div className="py-12 text-center">
+              <TrendingUp className="mx-auto h-8 w-8 text-zinc-700" />
+              <p className="mt-3 text-sm text-zinc-500">No scans yet</p>
+              <p className="mt-1 text-xs text-zinc-600">
+                Enter a URL above to start your first scan
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-1">
+              {recentJobs.map((job) => (
+                <JobListItem key={job.id} job={job} />
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
