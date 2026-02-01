@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo, useRef, useEffect } from 'react';
-import type { APIEndpoint } from '@/types/api';
+import type { APIEndpoint, AnalysisMetadata } from '@/types/api';
 import { cn, getMethodColor } from '@/lib/utils';
 import { useLocalStorage } from '@/lib/hooks';
 import { useToast } from '../Toast';
@@ -22,12 +22,12 @@ import {
 interface EndpointsTabProps {
   endpoints: APIEndpoint[];
   jobId?: string;
-  observedDomains?: string[];
+  metadata?: AnalysisMetadata;
 }
 
 type SortKey = 'method' | 'path' | 'type';
 
-export function EndpointsTab({ endpoints, jobId = 'default', observedDomains = [] }: EndpointsTabProps) {
+export function EndpointsTab({ endpoints, jobId = 'default', metadata }: EndpointsTabProps) {
   const { copyToast } = useToast();
   const searchRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState('');
@@ -37,21 +37,6 @@ export function EndpointsTab({ endpoints, jobId = 'default', observedDomains = [
   const [sortKey, setSortKey] = useState<SortKey>('path');
   const [showDismissed, setShowDismissed] = useState(false);
   const [dismissed, setDismissed] = useLocalStorage<string[]>(`dismissed-endpoints-${jobId}`, []);
-
-  // Collect all domains from endpoints
-  const allDomains = useMemo(() => {
-    const domains = new Set<string>();
-    endpoints.forEach(e => {
-      if (e.base_url) domains.add(e.base_url);
-      if (e.full_url) {
-        try {
-          domains.add(new URL(e.full_url).origin);
-        } catch {}
-      }
-    });
-    observedDomains.forEach(d => domains.add(d));
-    return [...domains];
-  }, [endpoints, observedDomains]);
 
   // Focus search on / key
   useEffect(() => {
@@ -64,8 +49,8 @@ export function EndpointsTab({ endpoints, jobId = 'default', observedDomains = [
         setSearch('');
         searchRef.current?.blur();
       }
-      // E to expand all, C to collapse all
-      if (document.activeElement?.tagName !== 'INPUT') {
+      // E to expand all, C to collapse all (but not when Ctrl/Cmd is pressed)
+      if (document.activeElement?.tagName !== 'INPUT' && !e.ctrlKey && !e.metaKey) {
         if (e.key.toLowerCase() === 'e') {
           setExpandedIds(new Set(filtered.map((_, i) => `endpoint-${i}`)));
         }
@@ -383,10 +368,12 @@ export function EndpointsTab({ endpoints, jobId = 'default', observedDomains = [
                     </div>
                   )}
 
-                  {/* Inline HTTP Request Builder */}
+                  {/* Full HTTP Request with resolved example data */}
                   <HttpRequestBuilder
                     endpoint={endpoint}
-                    observedDomains={allDomains}
+                    allEndpoints={endpoints}
+                    metadataHosts={metadata?.all_hosts}
+                    preferredHost={metadata?.final_base_url || metadata?.base_url}
                   />
                 </div>
               )}

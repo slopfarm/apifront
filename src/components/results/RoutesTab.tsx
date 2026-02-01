@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo, useRef } from 'react';
-import type { FrontendRoute } from '@/types/api';
+import type { FrontendRoute, FrameworkType } from '@/types/api';
 import { cn } from '@/lib/utils';
 import { useLocalStorage } from '@/lib/hooks';
 import { useToast } from '../Toast';
@@ -10,16 +10,52 @@ import { Search, Copy, Check, Lock, Unlock, Users, X, Download, Eye, EyeOff, Ext
 interface RoutesTabProps {
   routes: FrontendRoute[];
   jobId?: string;
+  baseUrl?: string; // Base URL of the scanned site for building links
 }
 
-export function RoutesTab({ routes, jobId = 'default' }: RoutesTabProps) {
+// Framework badge colors
+const frameworkColors: Record<FrameworkType | string, string> = {
+  'React': 'bg-cyan-500/20 text-cyan-400',
+  'Vue': 'bg-emerald-500/20 text-emerald-400',
+  'Angular': 'bg-red-500/20 text-red-400',
+  'Next.js': 'bg-zinc-600/40 text-zinc-200',
+  'Nuxt': 'bg-green-500/20 text-green-400',
+  'SvelteKit': 'bg-orange-500/20 text-orange-400',
+  'Other': 'bg-zinc-700/50 text-zinc-400',
+};
+
+// Build full URL for a route
+function buildRouteUrl(baseUrl: string | undefined, routePath: string): string | null {
+  if (!baseUrl) return null;
+
+  try {
+    const base = new URL(baseUrl);
+    // Handle different path formats
+    const cleanPath = routePath.startsWith('/') ? routePath : '/' + routePath;
+    return `${base.origin}${cleanPath}`;
+  } catch {
+    return null;
+  }
+}
+
+export function RoutesTab({ routes, jobId = 'default', baseUrl }: RoutesTabProps) {
   const { copyToast } = useToast();
   const searchRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [authFilter, setAuthFilter] = useState<boolean | null>(null);
+  const [frameworkFilter, setFrameworkFilter] = useState<string | null>(null);
   const [showDismissed, setShowDismissed] = useState(false);
   const [dismissed, setDismissed] = useLocalStorage<string[]>(`dismissed-routes-${jobId}`, []);
+
+  // Extract unique frameworks from routes
+  const frameworks = useMemo(() => {
+    const fws = new Set<string>();
+    routes.forEach(r => {
+      if (r.framework) fws.add(r.framework);
+    });
+    return Array.from(fws).sort();
+  }, [routes]);
 
   const filtered = useMemo(() => {
     return routes.filter((r) => {
@@ -29,13 +65,15 @@ export function RoutesTab({ routes, jobId = 'default' }: RoutesTabProps) {
       const matchesSearch =
         r.path.toLowerCase().includes(search.toLowerCase()) ||
         r.component?.toLowerCase().includes(search.toLowerCase()) ||
+        r.framework?.toLowerCase().includes(search.toLowerCase()) ||
         r.description?.toLowerCase().includes(search.toLowerCase());
 
       const matchesAuth = authFilter === null || r.auth_required === authFilter;
+      const matchesFramework = frameworkFilter === null || r.framework === frameworkFilter;
 
-      return matchesSearch && matchesAuth;
+      return matchesSearch && matchesAuth && matchesFramework;
     });
-  }, [routes, search, authFilter, dismissed, showDismissed]);
+  }, [routes, search, authFilter, frameworkFilter, dismissed, showDismissed]);
 
   const dismissedCount = useMemo(() =>
     routes.filter(r => dismissed.includes(r.path)).length,
@@ -157,6 +195,26 @@ export function RoutesTab({ routes, jobId = 'default' }: RoutesTabProps) {
               Public ({authCounts.public})
             </button>
 
+            {/* Framework filters */}
+            {frameworks.length > 0 && (
+              <div className="ml-2 flex items-center gap-1 border-l border-zinc-700 pl-2">
+                {frameworks.map((fw) => (
+                  <button
+                    key={fw}
+                    onClick={() => setFrameworkFilter(frameworkFilter === fw ? null : fw)}
+                    className={cn(
+                      'rounded px-2 py-0.5 text-xs font-medium transition-all',
+                      frameworkFilter === fw
+                        ? frameworkColors[fw] || frameworkColors['Other']
+                        : 'bg-zinc-800 text-zinc-500 hover:text-zinc-300'
+                    )}
+                  >
+                    {fw}
+                  </button>
+                ))}
+              </div>
+            )}
+
             {dismissedCount > 0 && (
               <button
                 onClick={() => setShowDismissed(!showDismissed)}
@@ -183,6 +241,7 @@ export function RoutesTab({ routes, jobId = 'default' }: RoutesTabProps) {
       <div className="divide-y divide-zinc-800/50">
         {filtered.map((route, idx) => {
           const isDismissed = dismissed.includes(route.path);
+          const routeUrl = buildRouteUrl(baseUrl, route.path);
 
           return (
             <div
@@ -200,12 +259,35 @@ export function RoutesTab({ routes, jobId = 'default' }: RoutesTabProps) {
 
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <code
-                    className="cursor-pointer font-mono text-sm text-blue-400 hover:text-blue-300"
-                    onClick={() => copyToClipboard(route.path, `route-${idx}`)}
-                  >
-                    {route.path}
-                  </code>
+                  {routeUrl ? (
+                    <a
+                      href={routeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="group/link flex items-center gap-1.5 font-mono text-sm text-blue-400 hover:text-blue-300"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <code>{route.path}</code>
+                      <ExternalLink className="h-3 w-3 opacity-0 transition-opacity group-hover/link:opacity-100" />
+                    </a>
+                  ) : (
+                    <code
+                      className="cursor-pointer font-mono text-sm text-blue-400 hover:text-blue-300"
+                      onClick={() => copyToClipboard(route.path, `route-${idx}`)}
+                    >
+                      {route.path}
+                    </code>
+                  )}
+                  {route.framework && (
+                    <span
+                      className={cn(
+                        'rounded px-1.5 py-0.5 text-[10px] font-medium',
+                        frameworkColors[route.framework] || frameworkColors['Other']
+                      )}
+                    >
+                      {route.framework}
+                    </span>
+                  )}
                   {copiedId === `route-${idx}` && (
                     <Check className="h-3 w-3 text-emerald-400" />
                   )}

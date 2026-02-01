@@ -314,7 +314,7 @@ export function VulnerabilitiesTab({ vulnerabilities, jobId = 'default' }: Vulne
                         <div className="flex items-center justify-between">
                           <span className="text-zinc-600">Vulnerable Code:</span>
                           <button
-                            onClick={() => copyToClipboard(vuln.code_snippet, `code-${idx}`)}
+                            onClick={() => copyToClipboard(vuln.code_snippet!, `code-${idx}`)}
                             className="rounded p-1 text-zinc-600 hover:bg-zinc-700 hover:text-zinc-400"
                           >
                             {copiedId === `code-${idx}` ? (
@@ -333,7 +333,7 @@ export function VulnerabilitiesTab({ vulnerabilities, jobId = 'default' }: Vulne
                     {vuln.source_file && (
                       <div className="text-zinc-600">
                         {vuln.source_file}
-                        {vuln.line_number > 0 && `:${vuln.line_number}`}
+                        {vuln.line_number && vuln.line_number > 0 && `:${vuln.line_number}`}
                       </div>
                     )}
                   </div>

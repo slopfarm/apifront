@@ -280,7 +280,7 @@ export function SecretsTab({ secrets, jobId = 'default' }: SecretsTabProps) {
                   {secret.source_file && (
                     <p className="mt-2 text-xs text-zinc-600">
                       {secret.source_file}
-                      {secret.line_number > 0 && `:${secret.line_number}`}
+                      {secret.line_number && secret.line_number > 0 && `:${secret.line_number}`}
                     </p>
                   )}
                 </div>

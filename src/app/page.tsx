@@ -6,6 +6,7 @@ import type { Job, StatsResponse } from '@/types/api';
 import { NewScanForm } from '@/components/NewScanForm';
 import { JobListItem } from '@/components/JobListItem';
 import { Card, CardHeader, CardContent } from '@/components/Card';
+import { Button } from '@/components/Button';
 import { useToast } from '@/components/Toast';
 import { cn } from '@/lib/utils';
 import {
@@ -18,8 +19,9 @@ import {
   Wifi,
   WifiOff,
   TrendingUp,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
-import Link from 'next/link';
 
 interface StatCardProps {
   label: string;
@@ -38,7 +40,6 @@ const colorMap = {
 };
 
 function StatCard({ label, value, icon: Icon, color, subtitle }: StatCardProps) {
-  // Ensure value is never NaN
   const displayValue = typeof value === 'number' && (isNaN(value) || value === undefined) ? 0 : value;
 
   return (
@@ -57,10 +58,14 @@ function StatCard({ label, value, icon: Icon, color, subtitle }: StatCardProps) 
   );
 }
 
+const ITEMS_PER_PAGE = 20;
+
 export default function Dashboard() {
   const { toast } = useToast();
   const [stats, setStats] = useState<StatsResponse | null>(null);
-  const [recentJobs, setRecentJobs] = useState<Job[]>([]);
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(true);
   const [connected, setConnected] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -70,10 +75,11 @@ export default function Dashboard() {
     try {
       const [statsRes, jobsRes] = await Promise.all([
         api.stats(),
-        api.listJobs(10, 0),
+        api.listJobs(ITEMS_PER_PAGE, offset),
       ]);
       setStats(statsRes);
-      setRecentJobs(jobsRes.jobs || []);
+      setJobs(jobsRes.jobs || []);
+      setTotal(jobsRes.total || 0);
       setConnected(true);
       setLastUpdated(new Date());
       if (showToast) toast('Refreshed', 'success');
@@ -83,7 +89,7 @@ export default function Dashboard() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [toast, offset]);
 
   useEffect(() => {
     fetchData();
@@ -110,14 +116,26 @@ export default function Dashboard() {
     return () => window.removeEventListener('keydown', handler);
   }, [fetchData]);
 
-  const processingJobs = recentJobs.filter(j => j.status === 'processing');
+  const processingJobs = jobs.filter(j => j.status === 'processing');
+  const totalPages = Math.ceil(total / ITEMS_PER_PAGE);
+  const currentPage = Math.floor(offset / ITEMS_PER_PAGE) + 1;
+
+  const handlePrev = () => {
+    setOffset(Math.max(0, offset - ITEMS_PER_PAGE));
+  };
+
+  const handleNext = () => {
+    if (offset + ITEMS_PER_PAGE < total) {
+      setOffset(offset + ITEMS_PER_PAGE);
+    }
+  };
 
   return (
     <div className="space-y-6">
       {/* Header with connection status */}
       <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-white">Dashboard</h1>
+          <h1 className="text-xl font-semibold text-white">API Scanner</h1>
           <p className="mt-0.5 text-sm text-zinc-500">
             Scan websites to discover APIs, secrets, and vulnerabilities
           </p>
@@ -199,23 +217,22 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* Recent Scans */}
+      {/* All Scans */}
       <Card>
         <CardHeader className="flex flex-row items-center justify-between py-3">
           <div className="flex items-center gap-2">
-            <h2 className="text-sm font-semibold text-white">Recent Scans</h2>
+            <h2 className="text-sm font-semibold text-white">All Scans</h2>
+            {total > 0 && (
+              <span className="text-xs text-zinc-500">
+                {total} total
+              </span>
+            )}
             {lastUpdated && (
               <span className="text-xs text-zinc-600">
-                Updated {lastUpdated.toLocaleTimeString()}
+                · Updated {lastUpdated.toLocaleTimeString()}
               </span>
             )}
           </div>
-          <Link
-            href="/jobs"
-            className="text-xs font-medium text-zinc-400 transition-colors hover:text-zinc-200"
-          >
-            View all →
-          </Link>
         </CardHeader>
         <CardContent className="p-2">
           {!connected ? (
@@ -233,7 +250,7 @@ export default function Dashboard() {
                 Retry Connection
               </button>
             </div>
-          ) : recentJobs.length === 0 ? (
+          ) : jobs.length === 0 ? (
             <div className="py-12 text-center">
               <TrendingUp className="mx-auto h-8 w-8 text-zinc-700" />
               <p className="mt-3 text-sm text-zinc-500">No scans yet</p>
@@ -243,13 +260,42 @@ export default function Dashboard() {
             </div>
           ) : (
             <div className="space-y-1">
-              {recentJobs.map((job) => (
+              {jobs.map((job) => (
                 <JobListItem key={job.id} job={job} />
               ))}
             </div>
           )}
         </CardContent>
       </Card>
+
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between">
+          <p className="text-sm text-zinc-500">
+            Showing {offset + 1}-{Math.min(offset + ITEMS_PER_PAGE, total)} of {total}
+          </p>
+          <div className="flex gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handlePrev}
+              disabled={offset === 0}
+            >
+              <ChevronLeft className="h-4 w-4" />
+              Previous
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleNext}
+              disabled={offset + ITEMS_PER_PAGE >= total}
+            >
+              Next
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

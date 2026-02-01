@@ -16,17 +16,24 @@ export interface APIParameter {
   type: string;
   required: boolean;
   location: string;
-  description: string;
-  example: string;
+  description?: string;
+  example?: string;
   default_value?: string;
 }
 
 export interface ExampleRequest {
   url: string;
+  resolved_url?: string;           // Guaranteed no template variables - use this!
   method: string;
   headers: Record<string, string>;
-  body?: string;
-  query_params?: Record<string, string>;
+  query_params?: Record<string, unknown>;
+  path_params?: Record<string, unknown>;
+  body?: Record<string, unknown>;
+  body_raw?: string;
+  content_type?: string;
+  curl_command?: string;
+  resolved_curl_command?: string;  // Guaranteed no template variables
+  notes?: string[];
 }
 
 export interface APIEndpoint {
@@ -45,16 +52,19 @@ export interface APIEndpoint {
 export interface DiscoveredSecret {
   type: string;
   value: string;
-  context: string;
+  context?: string;
   severity: 'high' | 'medium' | 'low';
-  description: string;
-  source_file: string;
-  line_number: number;
+  description?: string;
+  source_file?: string;
+  line_number?: number;
 }
+
+export type FrameworkType = 'React' | 'Vue' | 'Angular' | 'Next.js' | 'Nuxt' | 'SvelteKit' | 'Other';
 
 export interface FrontendRoute {
   path: string;
   component: string;
+  framework?: FrameworkType;
   auth_required: boolean;
   roles: string[];
   description: string;
@@ -72,11 +82,11 @@ export interface DOMInjection {
   type: string;
   sink: string;
   source: string;
-  code_snippet: string;
+  code_snippet?: string;
   severity: 'high' | 'medium' | 'low';
-  description: string;
-  source_file: string;
-  line_number: number;
+  description?: string;
+  source_file?: string;
+  line_number?: number;
 }
 
 export interface JSFileInfo {
@@ -87,6 +97,10 @@ export interface JSFileInfo {
 }
 
 export interface AnalysisMetadata {
+  base_url?: string;
+  final_base_url?: string;
+  all_hosts?: string[];
+  was_redirected?: boolean;
   total_js_files: number;
   total_js_size: number;
   analysis_time_ms: number;
@@ -94,6 +108,9 @@ export interface AnalysisMetadata {
   ai_model: string;
   auth_wall_detected: boolean;
   redirect_blocked: boolean;
+  security_challenge_detected?: boolean;
+  security_challenge_type?: string;
+  security_challenge_message?: string;
 }
 
 export interface AnalysisResult {

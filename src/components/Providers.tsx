@@ -78,10 +78,10 @@ export function Providers({ children }: { children: ReactNode }) {
         return;
       }
 
-      // G + J = go to jobs
+      // G + J = go to home (jobs list)
       if (e.key.toLowerCase() === 'j' && lastKey === 'g' && isCombo) {
         e.preventDefault();
-        router.push('/jobs');
+        router.push('/');
         return;
       }
 

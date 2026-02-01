@@ -143,7 +143,7 @@ export default function JobDetailPage() {
     return (
       <div className="space-y-4">
         <Link
-          href="/jobs"
+          href="/"
           className="inline-flex items-center gap-1.5 text-sm text-zinc-400 hover:text-zinc-200"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -159,37 +159,6 @@ export default function JobDetailPage() {
 
   const result = job.result;
   const isInProgress = job.status === 'pending' || job.status === 'processing';
-
-  // Collect all observed domains from URLs, endpoints, etc.
-  const observedDomains = (() => {
-    if (!result) return [];
-    const domains = new Set<string>();
-
-    // From endpoints
-    result.endpoints?.forEach(e => {
-      if (e.base_url) {
-        try { domains.add(new URL(e.base_url).origin); } catch {}
-      }
-      if (e.full_url) {
-        try { domains.add(new URL(e.full_url).origin); } catch {}
-      }
-    });
-
-    // From discovered URLs
-    result.urls?.forEach(u => {
-      try { domains.add(new URL(u.url).origin); } catch {}
-    });
-
-    // From JS files
-    result.js_files?.forEach(f => {
-      try { domains.add(new URL(f.url).origin); } catch {}
-    });
-
-    // Original scan URL
-    try { domains.add(new URL(job.url).origin); } catch {}
-
-    return [...domains].sort();
-  })();
 
   const tabs = [
     {
@@ -235,7 +204,7 @@ export default function JobDetailPage() {
     <div className="space-y-4">
       {/* Back link */}
       <Link
-        href="/jobs"
+        href="/"
         className="inline-flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-300 transition-colors"
       >
         <ArrowLeft className="h-4 w-4" />
@@ -314,8 +283,24 @@ export default function JobDetailPage() {
 
               {/* Error message */}
               {job.status === 'failed' && job.error && (
-                <div className="mt-4 rounded-lg border border-red-500/20 bg-red-500/5 p-3">
-                  <p className="text-sm text-red-400">{job.error}</p>
+                <div className="mt-4 rounded-lg border border-red-500/20 bg-red-500/5 p-4">
+                  {job.error.toLowerCase().includes('rate limit') ? (
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2">
+                        <Ban className="h-5 w-5 text-amber-400" />
+                        <span className="font-medium text-amber-400">Rate Limited by AI Provider</span>
+                      </div>
+                      <p className="text-sm text-zinc-400">
+                        The AI provider has temporarily limited requests. This usually happens when analyzing many pages quickly.
+                      </p>
+                      <p className="text-xs text-zinc-500 font-mono break-all">{job.error}</p>
+                      <p className="pt-2 text-xs text-blue-400">
+                        Wait a minute, then try scanning again
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-red-400">{job.error}</p>
+                  )}
                 </div>
               )}
             </div>
@@ -390,14 +375,14 @@ export default function JobDetailPage() {
               <EndpointsTab
                 endpoints={result.endpoints || []}
                 jobId={jobId}
-                observedDomains={observedDomains}
+                metadata={result.metadata}
               />
             )}
             {activeTab === 'secrets' && (
               <SecretsTab secrets={result.secrets || []} jobId={jobId} />
             )}
             {activeTab === 'routes' && (
-              <RoutesTab routes={result.routes || []} jobId={jobId} />
+              <RoutesTab routes={result.routes || []} jobId={jobId} baseUrl={result.metadata?.base_url || job.url} />
             )}
             {activeTab === 'urls' && (
               <UrlsTab urls={result.urls || []} jobId={jobId} />

@@ -4,11 +4,10 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { useApp } from './Providers';
-import { Radar, LayoutDashboard, List, Keyboard, Plus } from 'lucide-react';
+import { Radar, LayoutDashboard, Keyboard, Plus } from 'lucide-react';
 
 const navItems = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard, shortcut: 'G H' },
-  { href: '/jobs', label: 'All Scans', icon: List, shortcut: 'G J' },
 ];
 
 export function Navbar() {
@@ -28,8 +27,7 @@ export function Navbar() {
 
           <nav className="flex items-center gap-1">
             {navItems.map((item) => {
-              const isActive = pathname === item.href ||
-                (item.href === '/jobs' && pathname.startsWith('/jobs/'));
+              const isActive = pathname === item.href;
               return (
                 <Link
                   key={item.href}
